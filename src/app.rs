@@ -110,11 +110,26 @@ pub enum Mode {
     Normal,
     Search,
     Help,
-    StatusPicker { idx: usize },
-    NoteInput { buffer: TextBuf },
-    ContactInput { buffer: TextBuf },
+    StatusPicker {
+        idx: usize,
+    },
+    NoteInput {
+        buffer: TextBuf,
+    },
+    ContactInput {
+        buffer: TextBuf,
+    },
     Form(AppForm),
-    ConfirmDelete { id: u32, label: String },
+    ConfirmDelete {
+        id: u32,
+        label: String,
+    },
+    /// Full-screen detail view of the selected application. Stores the
+    /// scroll offset in lines so notes / contacts beyond the side panel
+    /// can be reached with j / k / Ctrl-D / Ctrl-U / g / G.
+    Detail {
+        scroll: u16,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -719,6 +734,44 @@ impl App {
         a.next_action = form.opt(FieldKey::NextAction);
         a.next_action_date = form.opt(FieldKey::NextActionDate);
         Ok(format!("updated #{id}"))
+    }
+
+    // ── Detail view ────────────────────────────────────────────────────────
+
+    pub fn open_detail(&mut self) {
+        if self.selected_app().is_none() {
+            return;
+        }
+        self.mode = Mode::Detail { scroll: 0 };
+    }
+
+    pub fn close_detail(&mut self) {
+        self.mode = Mode::Normal;
+    }
+
+    /// Move the scroll offset by `delta` lines. Negative deltas scroll up,
+    /// positive scroll down. The offset is clamped at zero; the top of the
+    /// content is the only hard boundary — past the bottom is allowed and
+    /// the renderer simply shows empty space, mirroring how `less` behaves.
+    pub fn detail_scroll(&mut self, delta: i32) {
+        if let Mode::Detail { scroll } = &mut self.mode {
+            let new = (*scroll as i32 + delta).max(0) as u16;
+            *scroll = new;
+        }
+    }
+
+    pub fn detail_scroll_top(&mut self) {
+        if let Mode::Detail { scroll } = &mut self.mode {
+            *scroll = 0;
+        }
+    }
+
+    pub fn detail_scroll_bottom(&mut self) {
+        if let Mode::Detail { scroll } = &mut self.mode {
+            // A large number that the renderer's clamp logic will pull
+            // back to the actual last screenful.
+            *scroll = u16::MAX;
+        }
     }
 
     // ── Delete with confirm ────────────────────────────────────────────────
@@ -1617,6 +1670,79 @@ mod tests {
         if let Mode::Form(f) = &app.mode {
             assert_eq!(f.fields[0].value.as_string(), "hello ");
         }
+    }
+
+    // ── Detail-view tests ──────────────────────────────────────────────────
+
+    #[test]
+    fn open_detail_requires_a_selection() {
+        let (mut app, _f) = make_app();
+        app.tracker.applications.clear();
+        app.open_detail();
+        assert!(matches!(app.mode, Mode::Normal), "no selection → noop");
+    }
+
+    #[test]
+    fn open_detail_starts_at_top() {
+        let (mut app, _f) = make_app();
+        app.selected = 0;
+        app.open_detail();
+        match app.mode {
+            Mode::Detail { scroll } => assert_eq!(scroll, 0),
+            _ => panic!("expected Detail mode"),
+        }
+    }
+
+    #[test]
+    fn detail_scroll_clamps_at_zero() {
+        let (mut app, _f) = make_app();
+        app.selected = 0;
+        app.open_detail();
+        app.detail_scroll(-5);
+        match app.mode {
+            Mode::Detail { scroll } => assert_eq!(scroll, 0, "negative scroll clamps to 0"),
+            _ => panic!(),
+        }
+    }
+
+    #[test]
+    fn detail_scroll_advances_offset() {
+        let (mut app, _f) = make_app();
+        app.selected = 0;
+        app.open_detail();
+        app.detail_scroll(3);
+        app.detail_scroll(2);
+        match app.mode {
+            Mode::Detail { scroll } => assert_eq!(scroll, 5),
+            _ => panic!(),
+        }
+    }
+
+    #[test]
+    fn detail_scroll_top_and_bottom() {
+        let (mut app, _f) = make_app();
+        app.selected = 0;
+        app.open_detail();
+        app.detail_scroll(7);
+        app.detail_scroll_top();
+        match app.mode {
+            Mode::Detail { scroll } => assert_eq!(scroll, 0),
+            _ => panic!(),
+        }
+        app.detail_scroll_bottom();
+        match app.mode {
+            Mode::Detail { scroll } => assert_eq!(scroll, u16::MAX),
+            _ => panic!(),
+        }
+    }
+
+    #[test]
+    fn close_detail_returns_to_normal() {
+        let (mut app, _f) = make_app();
+        app.selected = 0;
+        app.open_detail();
+        app.close_detail();
+        assert!(matches!(app.mode, Mode::Normal));
     }
 
     #[test]

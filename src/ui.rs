@@ -56,6 +56,7 @@ pub fn draw(f: &mut Frame, app: &App) {
         Mode::ContactInput { ref buffer } => draw_text_input(f, f.area(), " Add contact ", buffer),
         Mode::Form(ref form) => draw_form(f, f.area(), form),
         Mode::ConfirmDelete { ref label, .. } => draw_confirm_delete(f, f.area(), label),
+        Mode::Detail { scroll } => draw_detail_full(f, f.area(), app, scroll),
         _ => {}
     }
 }
@@ -241,8 +242,26 @@ fn draw_detail(f: &mut Frame, app: &App, area: Rect) {
     };
 
     let inner_width = block.inner(area).width.saturating_sub(2) as usize;
+    let lines = build_detail_lines(&a, inner_width, Some(8));
 
-    let mut lines = Vec::new();
+    let p = Paragraph::new(lines)
+        .block(block)
+        .wrap(Wrap { trim: false });
+    f.render_widget(p, area);
+}
+
+/// Build the detail-panel lines for an application.
+///
+/// `inner_width` is used for note text-wrapping. `notes_limit = Some(n)`
+/// shows only the last `n` notes (newest first) with a `… (K more)` hint
+/// when the entry has more; `None` shows every note. The side panel uses
+/// `Some(8)`, the full-screen overlay uses `None`.
+fn build_detail_lines(
+    a: &crate::data::Application,
+    inner_width: usize,
+    notes_limit: Option<usize>,
+) -> Vec<Line<'static>> {
+    let mut lines: Vec<Line<'static>> = Vec::new();
     lines.push(Line::from(vec![
         Span::styled(format!("#{}  ", a.id), Style::default().fg(Color::DarkGray)),
         Span::styled(a.company.clone(), Style::default().fg(Color::White).bold()),
@@ -338,7 +357,9 @@ fn draw_detail(f: &mut Frame, app: &App, area: Rect) {
             "Notes",
             Style::default().fg(Color::DarkGray).bold(),
         )));
-        for n in a.notes.iter().rev().take(8) {
+        let total = a.notes.len();
+        let take = notes_limit.unwrap_or(total).min(total);
+        for n in a.notes.iter().rev().take(take) {
             lines.push(Line::from(Span::styled(
                 format!("  {}", n.date),
                 Style::default().fg(Color::Rgb(53, 58, 79)),
@@ -350,12 +371,19 @@ fn draw_detail(f: &mut Frame, app: &App, area: Rect) {
                 )));
             }
         }
+        if take < total {
+            let hidden = total - take;
+            lines.push(Line::from(Span::styled(
+                format!(
+                    "  … ({hidden} older note{} — press l for full view)",
+                    if hidden == 1 { "" } else { "s" }
+                ),
+                Style::default().fg(Color::DarkGray),
+            )));
+        }
     }
 
-    let p = Paragraph::new(lines)
-        .block(block)
-        .wrap(Wrap { trim: false });
-    f.render_widget(p, area);
+    lines
 }
 
 fn detail_row(label: &str, value: &str, value_color: Option<Color>) -> Line<'static> {
@@ -424,6 +452,10 @@ fn draw_statusbar(f: &mut Frame, app: &App, area: Rect) {
             "  y confirm · n / esc cancel",
             Style::default().fg(Color::DarkGray),
         )),
+        Mode::Detail { .. } => Line::from(Span::styled(
+            "  j/k scroll · ^d/^u half-page · g/G top/bottom · h / esc / q close",
+            Style::default().fg(Color::DarkGray),
+        )),
         Mode::Normal => Line::from(vec![
             help_key("j/k"),
             help_sep(" nav"),
@@ -471,6 +503,8 @@ fn draw_help_overlay(f: &mut Frame, area: Rect) {
         help_line("k / ↑", "move up"),
         help_line("g", "jump to top"),
         help_line("G", "jump to bottom"),
+        help_line("l / →", "open full detail view (h / esc to close)"),
+        help_line("enter", "open full detail view"),
         Line::raw(""),
         section_title("Filters"),
         help_line("1", "all"),
@@ -546,6 +580,55 @@ fn draw_status_picker(f: &mut Frame, area: Rect, selected_idx: usize) {
     let mut state = ListState::default();
     state.select(Some(selected_idx));
     f.render_stateful_widget(list, popup, &mut state);
+}
+
+/// Full-screen scrollable view of the selected application. Renders the
+/// same content as the side panel but with no truncation (every note
+/// and contact is included) and explicit scroll handling.
+fn draw_detail_full(f: &mut Frame, area: Rect, app: &App, scroll: u16) {
+    let popup = centered_rect(85, 90, area);
+    f.render_widget(Clear, popup);
+
+    let Some(a) = app.selected_app() else {
+        return;
+    };
+
+    let title = format!(" {} — {} ", a.company, a.position);
+    let block = Block::default()
+        .title(title)
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(ACCENT));
+
+    let inner = block.inner(popup);
+    f.render_widget(block, popup);
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(1), Constraint::Length(1)])
+        .split(inner);
+
+    let inner_width = chunks[0].width.saturating_sub(2) as usize;
+    let lines = build_detail_lines(&a, inner_width, None);
+
+    // Clamp the scroll offset to the last screenful so `G` lands cleanly
+    // at the bottom instead of scrolling past it.
+    let total = lines.len() as u16;
+    let viewport = chunks[0].height;
+    let max_scroll = total.saturating_sub(viewport);
+    let scroll = scroll.min(max_scroll);
+
+    f.render_widget(
+        Paragraph::new(lines)
+            .wrap(Wrap { trim: false })
+            .scroll((scroll, 0)),
+        chunks[0],
+    );
+
+    let footer = Line::from(Span::styled(
+        "  j/k scroll · ^d/^u half-page · g/G top/bottom · h / esc / q close",
+        Style::default().fg(Color::DarkGray),
+    ));
+    f.render_widget(Paragraph::new(footer), chunks[1]);
 }
 
 fn draw_confirm_delete(f: &mut Frame, area: Rect, label: &str) {
@@ -948,6 +1031,16 @@ mod snapshot_tests {
             }
         });
         let out = render(110, 30, &app);
+        snapshot_settings().bind(|| insta::assert_snapshot!(out));
+    }
+
+    #[test]
+    fn full_detail_overlay() {
+        let app = make_app(|a| {
+            a.selected = 0;
+            a.open_detail();
+        });
+        let out = render(110, 36, &app);
         snapshot_settings().bind(|| insta::assert_snapshot!(out));
     }
 

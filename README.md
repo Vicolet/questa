@@ -102,12 +102,25 @@ questa --version
 
 ### Navigation
 
-| Key       | Action          |
-|-----------|-----------------|
-| `j` / `↓` | move down       |
-| `k` / `↑` | move up         |
-| `g`       | jump to top     |
-| `G`       | jump to bottom  |
+| Key            | Action                                             |
+|----------------|----------------------------------------------------|
+| `j` / `↓`      | move down                                          |
+| `k` / `↑`      | move up                                            |
+| `g`            | jump to top                                        |
+| `G`            | jump to bottom                                     |
+| `l` / `→` / `enter` | open full-screen detail view of the selection |
+
+### Detail view (when `l` / `→` / `enter` is active)
+
+| Key                | Action                       |
+|--------------------|------------------------------|
+| `j` / `↓`          | scroll down one line         |
+| `k` / `↑`          | scroll up one line           |
+| `^d` / `pgdn`      | scroll down half a page      |
+| `^u` / `pgup`      | scroll up half a page        |
+| `g`                | jump to top                  |
+| `G`                | jump to bottom               |
+| `h` / `←` / `esc` / `q` | close and return to list |
 
 ### Filter
 

@@ -14,6 +14,8 @@ expression: out
 │                     │  k / ↑    move up                                              │[REL])             │
 │                     │  g        jump to top                                          │                     │
 │                     │  G        jump to bottom                                       │                     │
+│                     │  l / →    open full detail view (h / esc to close)             │                     │
+│                     │  enter    open full detail view                                │                     │
 │                     │                                                                │                     │
 │                     │  Filters                                                       │                     │
 │                     │  1        all                                                  │                     │
@@ -33,8 +35,6 @@ expression: out
 │                     │                                                                │                     │
 │                     │  Open                                                          │                     │
 │                     │  O        open folder in file manager                          │                     │
-│                     │  U        open url in browser                                  │                     │
-│                     │  x        export current view to PDF (typst)                   │                     │
 │                     └────────────────────────────────────────────────────────────────┘                     │
 │                                                           ││                                               │
 │                                                           ││                                               │

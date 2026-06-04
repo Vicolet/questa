@@ -180,6 +180,24 @@ fn handle_key(app: &mut App, code: KeyCode, mods: KeyModifiers) {
             }
             return;
         }
+        Mode::Detail { .. } => {
+            let ctrl = mods.contains(KeyModifiers::CONTROL);
+            match code {
+                KeyCode::Esc | KeyCode::Char('h') | KeyCode::Char('q') | KeyCode::Left => {
+                    app.close_detail()
+                }
+                KeyCode::Char('j') | KeyCode::Down => app.detail_scroll(1),
+                KeyCode::Char('k') | KeyCode::Up => app.detail_scroll(-1),
+                KeyCode::Char('d') if ctrl => app.detail_scroll(10),
+                KeyCode::Char('u') if ctrl => app.detail_scroll(-10),
+                KeyCode::Char('g') => app.detail_scroll_top(),
+                KeyCode::Char('G') => app.detail_scroll_bottom(),
+                KeyCode::PageDown => app.detail_scroll(10),
+                KeyCode::PageUp => app.detail_scroll(-10),
+                _ => {}
+            }
+            return;
+        }
         Mode::Normal => {}
     }
 
@@ -209,6 +227,7 @@ fn handle_key(app: &mut App, code: KeyCode, mods: KeyModifiers) {
         KeyCode::Char('u') => app.undo(),
         KeyCode::Char('x') => app.export_typst(),
         KeyCode::Char('?') => app.toggle_help(),
+        KeyCode::Char('l') | KeyCode::Right | KeyCode::Enter => app.open_detail(),
         _ => {}
     }
 }

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Full-screen detail view for the selected application (`l` / `→` / `enter`). Shows every field and every note / contact — no truncation. Scrollable with `j`/`k`, `^d`/`^u` (half-page), `g`/`G` (top/bottom), `pgup`/`pgdn`. Close with `h` / `←` / `esc` / `q`. The side panel still truncates the note list and now shows `… (N older notes — press l for full view)` when there's more to read.
+
 ## [0.3.0] - 2026-05-28
 
 ### Added
